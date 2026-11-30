@@ -136,6 +136,49 @@ T.content:FindFirstChild('AutoWinToggle',true).Activated:Fire()
 assert(SC.autoWin.enabled and E.fireCount>=1)
 _G.HeadLockMenuCleanup()
 `, `TestEnv.localPlayer.Name='RegularUser'`);
+await run('Kill selects only chosen survivors, supports everyone and stops when finished',`
+local E,T=TestEnv,__T local SC=T.SC
+E.owner.Character.Parent=E.survivors;E.localPlayer.Character.Parent=E.killers
+T.selectGame()
+assert(not E.find(T.main,'  Juggernaut','TextButton'))
+E.click(T.main,'  Kill')
+local list=assert(T.content:FindFirstChild('KillPlayerList',true))
+local button=assert(T.content:FindFirstChild('KillSelected',true))
+local everyone=assert(T.content:FindFirstChild('KillEveryone',true))
+assert(list:FindFirstChild('KillPlayer_'..E.owner.UserId))
+assert(list:FindFirstChild('KillPlayer_'..E.other.UserId))
+assert(list:FindFirstChild('KillPlayer_'..E.other2.UserId))
+button.Activated:Fire();assert(not SC.juggernautAutoKill.enabled)
+list:FindFirstChild('KillPlayer_'..E.owner.UserId).Activated:Fire()
+list:FindFirstChild('KillPlayer_'..E.other.UserId).Activated:Fire()
+assert(SC.killMenu.selected[E.owner.UserId]and SC.killMenu.selected[E.other.UserId])
+button.Activated:Fire()
+local s=SC.juggernautAutoKill local step=game.services.RunService.Steps.HeadLockMenuJuggernautAutoKill
+assert(s.enabled and s.mode=='selected'and s.remaining[E.owner]and s.remaining[E.other]and not s.remaining[E.other2])
+step();assert(s.target==E.owner or s.target==E.other)
+local first=s.target;first.Character:FindFirstChildOfClass('Humanoid').Health=0
+step();assert(s.target and s.target~=first and s.target~=E.other2)
+s.target.Character:FindFirstChildOfClass('Humanoid').Health=0
+step();assert(not s.enabled and SC.killMenu.message=='Finished'and E.hum.AutoRotate,'selected completion did not restore state')
+assert(E.other2.Character:FindFirstChildOfClass('Humanoid').Health>0)
+
+everyone.Activated:Fire();assert(everyone.Text=='Clear Everyone','everyone was not selected')
+assert(SC.killMenu.selected[E.other2.UserId])
+button.Activated:Fire();assert(s.enabled and s.remaining[E.other2]and not s.remaining[E.owner],'second run included dead player')
+step();assert(s.target==E.other2)
+button.Activated:Fire();assert(not s.enabled and SC.killMenu.message=='Stopped','manual stop failed')
+SC.setAutoWin(true);assert(SC.autoWin.enabled and s.enabled and s.mode=='all')
+button.Activated:Fire();assert(not SC.autoWin.enabled and s.enabled and s.mode=='selected'and s.remaining[E.other2],'Kill did not replace AutoWin cleanly')
+button.Activated:Fire();assert(not s.enabled)
+everyone.Activated:Fire();assert(not next(SC.killMenu.selected),'clear everyone failed')
+local newcomer=E.addPlayer('NewPlayer',77,40,300)
+game.services.Players.PlayerAdded:Fire(newcomer)
+assert(list:FindFirstChild('KillPlayer_77')and list.CanvasSize.Y.Offset>100)
+newcomer.Parent=nil;table.remove(E.players,table.find(E.players,newcomer))
+game.services.Players.PlayerRemoving:Fire(newcomer)
+assert(not list:FindFirstChild('KillPlayer_77'))
+_G.HeadLockMenuCleanup()
+`);
 await run('Owner Juggernauts are skipped without shooting or following',`
 local E,T=TestEnv,__T local SC=T.SC
 SC.setAutoWin(true)
