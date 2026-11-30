@@ -29,7 +29,7 @@ nextScan=0,}
           SC.espEnabled=false local espRecords={} SC.activeGame="SAKTK" SC.gunEspEnabled=false local gunEspRecords={}
 SC.gunGrab={busy=false,list=nil,status=nil} SC.cFlyEnabled=false  SC.cFlySpeed=45 local cFlyRoot=nil local cFlyAnchored=nil local cFlyCollisions={} SC.cFlyUpHeld=false  SC.cFlyDownHeld=false
  SC.cFlyCameraMobile=false local updateCFlyPanel=nil SC.cFlyFollowJug=false local juggernautPlayer=nil SC.fling={active=false,status=nil}SC.juggernautAutoKill={
-enabled=false,target=nil,status=nil,nextScan=0,} SC.rapidFireEnabled=false  SC.rapidFirePower=100 local rapidWeapon=nil local originalWeaponFire=nil local wrappedWeaponFire=nil
+enabled=false,target=nil,mode=nil,remaining=nil,}SC.killMenu={selected={},message="Select players, then press Kill.",update=nil,refresh=nil} SC.rapidFireEnabled=false  SC.rapidFirePower=100 local rapidWeapon=nil local originalWeaponFire=nil local wrappedWeaponFire=nil
 local rapidFlamethrower=nil local originalFlamethrowerFire=nil local wrappedFlamethrowerFire=nil  SC.noOverheatEnabled=false  SC.rapidReloadEnabled=false  SC.rapidReloadPower=100
 local reloadWeapon=nil local originalWeaponReload=nil local wrappedWeaponReload=nil  SC.infiniteAmmoEnabled=false  SC.noRecoilEnabled=false local recoilHooks={} SC.noSpreadEnabled=false
 local spreadHooks={} local trackHumanoid=nil local oldAutoRotate=nil
@@ -382,6 +382,7 @@ SC.updateRapidFire=nil;SC.updateRapidSlider=nil
 if SC.building then SC.building.update=nil;SC.building.ownerUpdate=nil end
 if SC.vehicles then SC.vehicles.unmount()end
 if SC.autoWin then SC.autoWin.update=nil SC.autoWin.refreshPlayers=nil end
+SC.killMenu.update=nil SC.killMenu.refresh=nil
 selectedCategories[section]=selectCategory for _,oldButton in ipairs(categoryButtons)do oldButton.BackgroundColor3=BLACK oldButton.TextColor3=WHITE end button.BackgroundColor3=WHITE
 button.TextColor3=BLACK SC.updateSpeedPanel=nil if SC.fling then SC.fling.update=nil SC.fling.refresh=nil end if SC.wallClip then SC.wallClip.update=nil end if SC.pap then SC.pap.update=nil end if SC.armor then SC.armor.update=nil end if SC.sounds then SC.sounds.update=nil end if SC.spectate then SC.spectate.update=nil end if SC.anti then SC.anti.update=nil end if SC.antiFling then SC.antiFling.update=nil SC.antiFling.updateCredits=nil end updateAimbot=nil updatePlayers=nil updateTrack=nil updateTrackPlayers=nil updateFollow=nil updateFollowPlayers=nil teleportState.refresh=nil teleportState.update=nil
         for _,connection in ipairs(categoryConnections)do connection:Disconnect()end table.clear(categoryConnections)
@@ -670,45 +671,139 @@ addCategory("Anti-Fling",function(panel)
  SC.antiFling.update()
 end)
 SC.codes={pause="pause",unlock="unpause",kick="kick",}
-function SC.stopJuggernautAutoKill()local s=SC.juggernautAutoKill if not s.enabled then return end
-s.enabled=false s.target=nil local root=s.character and s.character:FindFirstChild("HumanoidRootPart")if s.humanoid and s.humanoid.Parent and s.humanoid.Health>0 then
+function SC.stopJuggernautAutoKill(reason)local s=SC.juggernautAutoKill if not s.enabled then return end
+local selectedRun=s.mode=="selected" s.enabled=false s.target=nil s.mode=nil s.remaining=nil
+local root=s.character and s.character:FindFirstChild("HumanoidRootPart")if s.humanoid and s.humanoid.Parent and s.humanoid.Health>0 then
 s.humanoid.AutoRotate=s.autoRotate if root and s.upright and s.offset then local face=s.upright.LookVector face=Vector3.new(face.X,0,face.Z)if face.Magnitude<0.01 then face=Vector3.new(0,0,-1)end
-s.character:PivotTo(CFrame.lookAt(root.Position,root.Position+face)*s.offset)root.AssemblyAngularVelocity=Vector3.zero root.AssemblyLinearVelocity=Vector3.zero end end if s.button and s.button.Parent then
-s.button.Text="Auto Kill: OFF"s.button.BackgroundColor3=BLACK s.button.TextColor3=WHITE end if s.status and s.status.Parent then s.status.Text="OFF"end end function SC.startJuggernautAutoKill()
+s.character:PivotTo(CFrame.lookAt(root.Position,root.Position+face)*s.offset)root.AssemblyAngularVelocity=Vector3.zero root.AssemblyLinearVelocity=Vector3.zero end end
+if selectedRun then SC.killMenu.message=reason or"Stopped" if SC.killMenu.update then SC.killMenu.update()end end
+end function SC.startJuggernautAutoKill(selected)
 local s=SC.juggernautAutoKill
 if s.enabled then return true end
 updateJuggernaut()local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local r=c and c:FindFirstChild("HumanoidRootPart")if SC.paused or juggernautPlayer~=player
-or not c or c.Parent~=workspace:FindFirstChild("Killers")or not h or h.Health<=0 or not r then if s.status and s.status.Parent then s.status.Text="Juggernaut only"end return false end if SC.cFlyEnabled then stopCFly()end SC.trackEnabled=false
+or not c or c.Parent~=workspace:FindFirstChild("Killers")or not h or h.Health<=0 or not r then
+ if selected then SC.killMenu.message="Juggernaut only" if SC.killMenu.update then SC.killMenu.update()end end return false end
+local remaining
+if selected then
+ remaining={}
+ local survivors=workspace:FindFirstChild("Characters to kill")
+ for _,target in ipairs(Players:GetPlayers())do if selected[target.UserId]and SC.canSelectPlayer(target)then
+  local model=target.Character local humanoid=model and model:FindFirstChildOfClass("Humanoid")
+  if model and model.Parent==survivors and humanoid and humanoid.Health>0 then remaining[target]=true end
+ end end
+ if not next(remaining)then SC.killMenu.message="No selected survivors alive" if SC.killMenu.update then SC.killMenu.update()end return false end
+end
+if SC.cFlyEnabled then stopCFly()end SC.trackEnabled=false
 SC.followEnabled=false autoTrack.stop()restoreTrackRotation()s.enabled,s.target,s.character,s.humanoid=true,nil,c,h s.autoRotate,s.upright=h.AutoRotate,r.CFrame.Rotation
-s.offset=r.CFrame:ToObjectSpace(c:GetPivot())
+s.offset=r.CFrame:ToObjectSpace(c:GetPivot())s.mode=remaining and"selected"or"all"s.remaining=remaining
+if remaining then SC.killMenu.message="Running..." if SC.killMenu.update then SC.killMenu.update()end end
 return true
 end
 local function autoKillSurvivor(target)
 if not SC.canSelectPlayer(target)then return end local active=workspace:FindFirstChild("Characters to kill")local model=target and target.Character local h=model and model:FindFirstChildOfClass("Humanoid")
 local head=model and model:FindFirstChild("Head")local root=model and model:FindFirstChild("HumanoidRootPart")if active and model and model.Parent==active and h and h.Health>0
-and head and root and root.Position.Y<SC.combatYLimit and not model:FindFirstChildOfClass("ForceField")then return model,head,root end end addCategory("Juggernaut",function(panel)
-make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Juggernaut",TextColor3=WHITE,TextSize=20,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
-local s=SC.juggernautAutoKill local button=textButton(s.enabled and"Auto Kill: ON"or"Auto Kill: OFF",panel)button.Position=UDim2.fromOffset(0,40)button.Size=UDim2.new(1,0,0,38)s.button=button
-s.status=make("TextLabel",{Position=UDim2.fromOffset(0,86),Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Text=s.enabled and"Searching..."or"OFF",TextColor3=WHITE,
-TextSize=13,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)local function paint()button.Text=s.enabled and"Auto Kill: ON"or"Auto Kill: OFF"
-button.BackgroundColor3=s.enabled and WHITE or BLACK button.TextColor3=s.enabled and BLACK or WHITE end button.Activated:Connect(function()if s.enabled then SC.stopJuggernautAutoKill()else
-SC.startJuggernautAutoKill()end paint()end)paint()end)RS:BindToRenderStep("HeadLockMenuJuggernautAutoKill",Enum.RenderPriority.Character.Value+2,function()
+and head and root and root.Position.Y<SC.combatYLimit and not model:FindFirstChildOfClass("ForceField")then return model,head,root end end
+connect(Players.PlayerAdded,function()if SC.killMenu.refresh then SC.killMenu.refresh()end end)
+connect(Players.PlayerRemoving,function(leaving)
+ SC.killMenu.selected[leaving.UserId]=nil
+ if SC.killMenu.refresh then SC.killMenu.refresh(leaving)end
+end)
+addCategory("Kill",function(panel)
+ local menu=SC.killMenu local s=SC.juggernautAutoKill
+ make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Kill",TextColor3=WHITE,TextSize=20,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local button=textButton("Kill",panel)button.Name="KillSelected"button.Position=UDim2.fromOffset(0,38)button.Size=UDim2.new(1,0,0,38)
+ local status=make("TextLabel",{Name="KillStatus",Position=UDim2.fromOffset(0,82),Size=UDim2.new(1,0,0,34),BackgroundTransparency=1,
+  TextColor3=WHITE,Font=Enum.Font.Code,TextSize=12,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local everyone=textButton("Select Everyone",panel)everyone.Name="KillEveryone"everyone.Position=UDim2.fromOffset(0,122)everyone.Size=UDim2.new(1,0,0,34)
+ local players=make("TextLabel",{Position=UDim2.fromOffset(0,163),Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,
+  Text="Players",TextColor3=WHITE,Font=Enum.Font.Code,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local list=make("ScrollingFrame",{Name="KillPlayerList",Position=UDim2.fromOffset(0,193),Size=UDim2.new(1,0,1,-193),
+  BackgroundColor3=BLACK,BorderSizePixel=0,ScrollBarThickness=4,CanvasSize=UDim2.fromOffset(0,0)},panel)
+ local layout=make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},list)
+ local function available()
+  local all={}for _,target in ipairs(Players:GetPlayers())do if SC.canSelectPlayer(target)then table.insert(all,target)end end
+  table.sort(all,function(a,b)return a.Name:lower()<b.Name:lower()end)return all
+ end
+ menu.update=function()
+  if not panel.Parent then return end
+  local running=s.enabled and s.mode=="selected"
+  button.Text=running and"Stop Kill"or"Kill"
+  button.BackgroundColor3=running and WHITE or BLACK button.TextColor3=running and BLACK or WHITE
+  status.Text=menu.message
+  local count=0 local all=available()
+  for _,target in ipairs(all)do if menu.selected[target.UserId]then count+=1 end end
+  everyone.Text=count==#all and #all>0 and"Clear Everyone"or"Select Everyone"
+  players.Text="Players ("..count.." selected)"
+ end
+ menu.refresh=function(leaving)
+  if not list.Parent then return end
+  for _,child in ipairs(list:GetChildren())do if child:IsA("TextButton")then child:Destroy()end end
+  local all=available()local row=0
+  for _,target in ipairs(all)do if target~=leaving then
+   row+=1 local selected=menu.selected[target.UserId]
+   local choice=textButton((selected and"[x] "or"[ ] ")..target.Name,list)
+   choice.Name="KillPlayer_"..target.UserId choice.LayoutOrder=row choice.Size=UDim2.new(1,-7,0,36)
+   choice.TextXAlignment=Enum.TextXAlignment.Left choice.TextTruncate=Enum.TextTruncate.AtEnd
+   choice.BackgroundColor3=selected and WHITE or BLACK choice.TextColor3=selected and BLACK or WHITE
+   choice.Activated:Connect(function()
+    if not SC.canSelectPlayer(target)then return end
+    menu.selected[target.UserId]=not menu.selected[target.UserId]or nil
+    menu.refresh()
+   end)
+  end end
+  list.CanvasSize=UDim2.fromOffset(0,row*39+4)
+  menu.update()
+ end
+ everyone.Activated:Connect(function()
+  local all=available()local complete=#all>0
+  for _,target in ipairs(all)do if not menu.selected[target.UserId]then complete=false end end
+  for _,target in ipairs(all)do if complete then menu.selected[target.UserId]=nil else menu.selected[target.UserId]=true end end
+  menu.refresh()
+ end)
+ button.Activated:Connect(function()
+  if s.enabled and s.mode=="selected"then SC.stopJuggernautAutoKill("Stopped")return end
+  local selected=table.clone(menu.selected)
+  if not next(selected)then menu.message="Select players first"menu.update()return end
+  if SC.autoWin.enabled then SC.setAutoWin(false)end
+  if s.enabled then SC.stopJuggernautAutoKill()end
+  SC.startJuggernautAutoKill(selected)
+ end)
+ menu.refresh()
+end)
+RS:BindToRenderStep("HeadLockMenuJuggernautAutoKill",Enum.RenderPriority.Character.Value+2,function()
 local s=SC.juggernautAutoKill if not s.enabled then return end local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local r=c and c:FindFirstChild("HumanoidRootPart")
 if SC.paused or c~=s.character or not h or h.Health<=0 or not r or c.Parent~=workspace:FindFirstChild("Killers")or SC.trackEnabled or SC.followEnabled or SC.cFlyEnabled then SC.stopJuggernautAutoKill()return
 end
-if SC.autoWin.enabled and SC.autoWin.role=="juggernaut" then
+if s.mode=="selected"then
+ local survivors=workspace:FindFirstChild("Characters to kill")
+ for target in pairs(s.remaining)do
+  local model=target.Character local humanoid=model and model:FindFirstChildOfClass("Humanoid")
+  if not SC.canSelectPlayer(target)or not model or model.Parent~=survivors or not humanoid or humanoid.Health<=0 then
+   s.remaining[target]=nil
+  end
+ end
+ if not next(s.remaining)then SC.stopJuggernautAutoKill("Finished")return end
+elseif SC.autoWin.enabled and SC.autoWin.role=="juggernaut" then
  local priority=SC.autoWin.chooseFirst(autoKillSurvivor,s.target)
  if priority then s.target=priority end
 end
-local model,head,targetRoot=autoKillSurvivor(s.target)if not model then local distance s.target=nil for _,other in ipairs(Players:GetPlayers())do local m,_,part=autoKillSurvivor(other)
-if m and other~=player then local gap=(part.Position-r.Position).Magnitude if not distance or gap<distance then s.target,distance=other,gap end end end model,head,targetRoot=autoKillSurvivor(s.target)
-end if not model then SC.stopJuggernautAutoKill()return end local ray=RaycastParams.new()ray.FilterType=Enum.RaycastFilterType.Exclude
+if s.mode=="selected"and not s.remaining[s.target]then s.target=nil end
+local model,head,targetRoot=autoKillSurvivor(s.target)if not model then local distance s.target=nil for _,other in ipairs(Players:GetPlayers())do
+if s.mode~="selected"or s.remaining[other]then local m,_,part=autoKillSurvivor(other)
+if m and other~=player then local gap=(part.Position-r.Position).Magnitude if not distance or gap<distance then s.target,distance=other,gap end end end
+end model,head,targetRoot=autoKillSurvivor(s.target)
+end if not model then
+ if s.mode=="selected"then SC.killMenu.message="Waiting for selected survivors"if SC.killMenu.update then SC.killMenu.update()end return end
+ SC.stopJuggernautAutoKill()return end local ray=RaycastParams.new()ray.FilterType=Enum.RaycastFilterType.Exclude
 ray.FilterDescendantsInstances={c,model}ray.RespectCanCollide=true local look=targetRoot.CFrame.LookVector local face=Vector3.new(look.X,0,look.Z)
 face=face.Magnitude>0.1 and face.Unit or Vector3.new(0,0,-1)local roof=workspace:Raycast(head.Position+Vector3.new(0,head.Size.Y*0.5,0),Vector3.new(0,3.5,0),ray)local desired,place if not roof then
 local pos=head.Position+Vector3.new(0,head.Size.Y*0.5+0.45,0)desired=CFrame.lookAt(pos,pos-Vector3.yAxis,face)place="above"else local side=Vector3.new(-face.Z,0,face.X)
 for _,dir in ipairs({side,-side,-face,face})do local pos=head.Position+dir*1.35-Vector3.new(0,0.6,0)if not workspace:Raycast(head.Position,pos-head.Position,ray)
 and not workspace:Raycast(pos,Vector3.new(0,2.6,0),ray)then desired=CFrame.lookAt(pos,head.Position)place="beside"break end end end if desired then h.AutoRotate=false c:PivotTo(desired*s.offset)end
-if s.status and s.status.Parent then s.status.Text=s.target.Name.." | "..(place or"no safe space")end end)addCategory("Leather",function(panel)make("TextLabel",{Size=UDim2.new(1,0,0,30),
+if s.mode=="selected"then
+ SC.killMenu.message=s.target.Name.." | "..(place or"no safe space")
+ if SC.killMenu.update then SC.killMenu.update()end
+end end)addCategory("Leather",function(panel)make("TextLabel",{Size=UDim2.new(1,0,0,30),
 BackgroundTransparency=1,Text="Leather",TextColor3=WHITE,TextSize=20,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left,},panel)local toggle=textButton("OFF",panel)
 toggle.Position=UDim2.fromOffset(0,38)toggle.Size=UDim2.new(0.5,-5,0,40)local autoButton=textButton("Auto Track OFF",panel)autoButton.Position=UDim2.new(0.5,5,0,38)
 autoButton.Size=UDim2.new(0.5,-5,0,40)autoButton.TextSize=12 local selection=make("TextLabel",{Position=UDim2.fromOffset(0,84),Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Text="Target: None",
