@@ -136,6 +136,42 @@ T.content:FindFirstChild('AutoWinToggle',true).Activated:Fire()
 assert(SC.autoWin.enabled and E.fireCount>=1)
 _G.HeadLockMenuCleanup()
 `, `TestEnv.localPlayer.Name='RegularUser'`);
+await run('AutoWin resets only the local Juggernaut and retries after one second',`
+local E,T=TestEnv,__T local SC=T.SC
+E.owner.Character.Parent=E.survivors;E.localPlayer.Character.Parent=E.killers
+T.selectGame();E.click(T.main,'  AutoWin')
+local reset=assert(T.content:FindFirstChild('AutoWinResetWhenJug',true))
+assert(reset.Text=='OFF')
+SC.setAutoWin(true);assert(SC.juggernautAutoKill.enabled)
+reset.Activated:Fire()
+assert(reset.Text=='ON'and E.hum.Health==0 and not SC.juggernautAutoKill.enabled)
+E.hum.Health=100;E.time+=.5;SC.stepAutoWin(true);assert(E.hum.Health==100)
+E.time+=.5;SC.stepAutoWin(true);assert(E.hum.Health==0)
+E.localPlayer.Character.Parent=E.survivors;E.owner.Character.Parent=E.killers
+E.hum.Health=100;E.time+=2;SC.stepAutoWin(true);assert(E.hum.Health==100,'survivor was reset')
+E.click(T.content,'Players (0 selected)')
+assert(T.content:FindFirstChild('AutoWinSettings',true).CanvasSize.Y.Offset>=reset.Position.Y.Offset+36)
+SC.setAutoWin(false);_G.HeadLockMenuCleanup()
+`);
+await run('Cerberus lists public Juggernaut counts and refreshes without Join',`
+local E,T=TestEnv,__T
+T.selectGame();E.click(T.main,'  Cerberus')
+local panel=T.content
+local list=assert(panel:FindFirstChild('CerberusServers',true))
+assert(list:FindFirstChild('CerberusServer_1')and list:FindFirstChild('CerberusServer_2'))
+assert(E.find(panel,'2 servers  |  8 players','TextLabel'))
+assert(E.find(panel,'U cant join them cuz mods are weird : (\\nBut at least u can see them i guess','TextLabel'))
+assert(not E.find(panel,'Join','TextButton'))
+E.serverList={{id='self',playing=2,maxPlayers=20}}
+E.click(panel,'Refresh')
+assert(E.find(panel,'1 server  |  2 players','TextLabel'))
+assert(not list:FindFirstChild('CerberusServer_2'))
+_G.HeadLockMenuCleanup()
+`, `
+game.PlaceId=4678052190;game.JobId='self'
+TestEnv.serverList={{id='other',playing=6,maxPlayers=20},{id='self',playing=2,maxPlayers=20}}
+request=function()return {StatusCode=200,Body={data=TestEnv.serverList}}end
+`);
 await run('Kill selects only chosen survivors, supports everyone and stops when finished',`
 local E,T=TestEnv,__T local SC=T.SC
 E.owner.Character.Parent=E.survivors;E.localPlayer.Character.Parent=E.killers
