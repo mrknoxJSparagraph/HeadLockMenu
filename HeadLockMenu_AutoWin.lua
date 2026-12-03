@@ -8,6 +8,7 @@ aw.hooks={}; aw.watches={}; aw.generation=0; aw.nextShot=0; aw.nextEquip=0; aw.s
 aw.ready=setmetatable({},{__mode="k"});aw.replaying=setmetatable({},{__mode="k"})
 aw.busy=setmetatable({},{__mode="k"});aw.shots=setmetatable({},{__mode="k"})
 aw.observed=setmetatable({},{__mode="k"});aw.shotLinks={};aw.nextPrime=0
+aw.resetWhenJug=false;aw.nextReset=0;aw.resetCharacter=nil
 local function report(text)
     if aw.status==text then return end
     aw.status=text
@@ -452,12 +453,25 @@ function aw.chooseFirst(eligible,current)
     end
 end
 function SC.stepAutoWin(refresh)
-    if not aw.enabled or not aw.initialized then return end
+    if not aw.enabled then return end
     if SC.paused or SC.closing then SC.setAutoWin(false); return end
     if refresh then ctx.updateJuggernaut() end
     local killers=workspace:FindFirstChild("Killers")
     local survivors=workspace:FindFirstChild("Characters to kill")
     local target=ctx.getJuggernaut()
+    local character=player.Character
+    local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+    if aw.resetWhenJug and target==player and character and character.Parent==killers and humanoid then
+        if aw.role then resetRole() end
+        if aw.resetCharacter~=character then aw.resetCharacter=character;aw.nextReset=0 end
+        if humanoid.Health>0 and os.clock()>=aw.nextReset then
+            aw.nextReset=os.clock()+1
+            humanoid.Health=0
+        end
+        report("Resetting Juggernaut...")
+        return
+    end
+    if not aw.initialized then return end
     local mine,h,r=living(player,player.Character and player.Character.Parent)
     if not mine or (mine.Parent~=killers and mine.Parent~=survivors) or SC.tripKind or (SC.fling and SC.fling.active) then
         if aw.role then resetRole() end
@@ -610,6 +624,9 @@ function aw.draw(panel)
     local priorityList=make("ScrollingFrame",{Name="AutoWinKillFirstList",Size=UDim2.new(1,0,0,140),
         BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.fromOffset(0,0),Visible=aw.killListOpen==true},panel)
     make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},priorityList)
+    local resetLabel=make("TextLabel",{Size=UDim2.new(1,-95,0,36),BackgroundTransparency=1,Text="reset when jug",
+        TextColor3=ctx.white,Font=Enum.Font.Code,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},panel)
+    local resetToggle=button("OFF",panel);resetToggle.Name="AutoWinResetWhenJug";resetToggle.Size=UDim2.fromOffset(85,36)
     aw.update=function()
         if not toggle.Parent then return end
         toggle.Text=aw.enabled and "ON" or "OFF"
@@ -629,7 +646,13 @@ function aw.draw(panel)
         priorityNames.Position=UDim2.fromOffset(0,y+28)
         priorityList.Position=UDim2.fromOffset(0,y+72)
         priorityList.Visible=aw.killListOpen==true
-        panel.CanvasSize=UDim2.fromOffset(0,y+80+(aw.killListOpen and 146 or 0))
+        local resetY=y+(aw.killListOpen and 220 or 78)
+        resetLabel.Position=UDim2.fromOffset(0,resetY)
+        resetToggle.Position=UDim2.new(1,-88,0,resetY)
+        resetToggle.Text=aw.resetWhenJug and "ON" or "OFF"
+        resetToggle.BackgroundColor3=aw.resetWhenJug and ctx.white or ctx.black
+        resetToggle.TextColor3=aw.resetWhenJug and ctx.black or ctx.white
+        panel.CanvasSize=UDim2.fromOffset(0,resetY+44)
     end
     aw.refreshPlayers=function()
         if not list.Parent then return end
@@ -669,6 +692,11 @@ function aw.draw(panel)
     end)
     names.Activated:Connect(function()aw.listOpen=not aw.listOpen; aw.update()end)
     priorityNames.Activated:Connect(function()aw.killListOpen=not aw.killListOpen; aw.update()end)
+    resetToggle.Activated:Connect(function()
+        aw.resetWhenJug=not aw.resetWhenJug;aw.nextReset=0
+        if aw.enabled then SC.stepAutoWin(true) end
+        aw.update()
+    end)
     aw.refreshPlayers(); aw.update()
 end
 return aw

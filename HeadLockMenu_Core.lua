@@ -859,7 +859,75 @@ teleportState.update()teleportState.refresh()end)end end end teleportButton.Acti
 local myRoot=character and character:FindFirstChild("HumanoidRootPart")local targetCharacter=target and target.Parent==Players and target.Character
 local targetRoot=targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")local targetHumanoid=targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
 if not myRoot or not targetRoot or not targetHumanoid or targetHumanoid.Health<=0 then selection.Text="Target unavailable"return end local arrival=targetRoot.CFrame*CFrame.new(0,0,2.5)
-character:PivotTo(CFrame.lookAt(arrival.Position,targetRoot.Position))end)teleportState.refresh()teleportState.update()end)SC.safeWaypoint={"Anti-Death Safe Spot",109.30000305175781,335.49996948242188,62,-1.9155952436430165e-12}
+character:PivotTo(CFrame.lookAt(arrival.Position,targetRoot.Position))end)teleportState.refresh()teleportState.update()end)
+addCategory("Cerberus",function(panel)
+ make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Cerberus",TextColor3=WHITE,
+  TextSize=20,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ make("TextLabel",{Position=UDim2.fromOffset(0,32),Size=UDim2.new(1,0,0,52),BackgroundTransparency=1,
+  Text="U cant join them cuz mods are weird : (\nBut at least u can see them i guess",TextColor3=WHITE,
+  TextSize=13,TextWrapped=true,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local refresh=textButton("Refresh",panel)refresh.Position=UDim2.fromOffset(0,91)refresh.Size=UDim2.new(1,0,0,36)
+ local status=make("TextLabel",{Position=UDim2.fromOffset(0,134),Size=UDim2.new(1,0,0,25),BackgroundTransparency=1,
+  Text="",TextColor3=WHITE,TextSize=13,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local list=make("ScrollingFrame",{Name="CerberusServers",Position=UDim2.fromOffset(0,164),Size=UDim2.new(1,0,1,-164),
+  BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,CanvasSize=UDim2.fromOffset(0,0)},panel)
+ make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)
+ local Http=game:GetService("HttpService")
+ local send=type(request)=="function"and request or type(http_request)=="function"and http_request
+  or type(syn)=="table"and type(syn.request)=="function"and syn.request
+  or type(http)=="table"and type(http.request)=="function"and http.request
+ local serial=0
+ local function fetch(url)
+  if send then
+   local response=send({Url=url,Method="GET",Timeout=10})
+   assert(type(response)=="table"and tonumber(response.StatusCode or response.Status)==200,"Server list unavailable")
+   return response.Body
+  end
+  return game:HttpGet(url)
+ end
+ local function loadServers()
+  serial+=1 local current=serial
+  status.Text="Loading..."refresh.Text="Refresh"
+  task.spawn(function()
+   local ok,servers,more=pcall(function()
+    assert(game.PlaceId==4678052190,"Juggernaut only")
+    local found={}local cursor=nil local hasMore=false
+    for _=1,20 do
+     local url="https://games.roblox.com/v1/games/4678052190/servers/Public?sortOrder=Asc&limit=100"
+     if cursor then url..="&cursor="..Http:UrlEncode(cursor)end
+     local data=Http:JSONDecode(fetch(url))
+     assert(type(data)=="table"and type(data.data)=="table","Server list unavailable")
+     for _,server in ipairs(data.data)do
+      if type(server)=="table"and type(server.id)=="string"and type(server.playing)=="number"
+       and type(server.maxPlayers)=="number"then table.insert(found,server)end
+     end
+     cursor=type(data.nextPageCursor)=="string"and data.nextPageCursor~=""and data.nextPageCursor or nil
+     hasMore=cursor~=nil
+     if not cursor then break end
+    end
+    return found,hasMore
+   end)
+   if not panel.Parent or current~=serial then return end
+   for _,child in ipairs(list:GetChildren())do if child:IsA("TextLabel")then child:Destroy()end end
+   if not ok then status.Text=tostring(servers):find("Juggernaut only",1,true)and"Juggernaut only"or"Unavailable"return end
+   local playerCount=0
+   for index,server in ipairs(servers)do
+    playerCount+=server.playing
+    local currentServer=server.id==game.JobId
+    local row=make("TextLabel",{Name="CerberusServer_"..index,LayoutOrder=index,Size=UDim2.new(1,-6,0,36),
+     BackgroundColor3=BLACK,BorderSizePixel=0,Text="  #"..index.."   "..server.playing.."/"..server.maxPlayers
+      ..(currentServer and"   Here"or""),TextColor3=WHITE,TextSize=14,Font=Enum.Font.Code,
+     TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},list)
+    make("UIStroke",{Color=WHITE,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},row)
+   end
+   list.CanvasSize=UDim2.fromOffset(0,#servers*40+4)
+   status.Text=#servers..(#servers==1 and" server  |  "or" servers  |  ")..playerCount.." players"..(more and"+"or"")
+  end)
+ end
+ refresh.Activated:Connect(loadServers)
+ loadServers()
+end)
+SC.safeWaypoint={"Anti-Death Safe Spot",109.30000305175781,335.49996948242188,62,-1.9155952436430165e-12}
 SC.defaultWaypoints={{"bunker",221.385,263.500,418.305,91.2},{"ammo room",184.516,314.103,436.724,2.6},{"rails elevator",231.946,374.500,23.714,173.2},{"jail",69.549,291.500,241.237,-92.7},
 {"sewer",174.798,271.700,141.763,-177.5},{"main",59.488,313.500,370.571,-87.8},{"boxes",174.920,328.500,182.915,92.8},{"teleporter",111.291,313.500,71.226,3.3},
 {"armor",-168.552,293.500,314.204,91.0},{"lab",-48.833,313.500,460.786,-90.2},{"inside radio",160.174,345.500,534.997,-0.5},{"cafe",221.516,337.500,627.630,-89.6},
@@ -2893,6 +2961,7 @@ aw.hooks={}; aw.watches={}; aw.generation=0; aw.nextShot=0; aw.nextEquip=0; aw.s
 aw.ready=setmetatable({},{__mode="k"});aw.replaying=setmetatable({},{__mode="k"})
 aw.busy=setmetatable({},{__mode="k"});aw.shots=setmetatable({},{__mode="k"})
 aw.observed=setmetatable({},{__mode="k"});aw.shotLinks={};aw.nextPrime=0
+aw.resetWhenJug=false;aw.nextReset=0;aw.resetCharacter=nil
 local function report(text)
     if aw.status==text then return end
     aw.status=text
@@ -3337,12 +3406,25 @@ function aw.chooseFirst(eligible,current)
     end
 end
 function SC.stepAutoWin(refresh)
-    if not aw.enabled or not aw.initialized then return end
+    if not aw.enabled then return end
     if SC.paused or SC.closing then SC.setAutoWin(false); return end
     if refresh then ctx.updateJuggernaut() end
     local killers=workspace:FindFirstChild("Killers")
     local survivors=workspace:FindFirstChild("Characters to kill")
     local target=ctx.getJuggernaut()
+    local character=player.Character
+    local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+    if aw.resetWhenJug and target==player and character and character.Parent==killers and humanoid then
+        if aw.role then resetRole() end
+        if aw.resetCharacter~=character then aw.resetCharacter=character;aw.nextReset=0 end
+        if humanoid.Health>0 and os.clock()>=aw.nextReset then
+            aw.nextReset=os.clock()+1
+            humanoid.Health=0
+        end
+        report("Resetting Juggernaut...")
+        return
+    end
+    if not aw.initialized then return end
     local mine,h,r=living(player,player.Character and player.Character.Parent)
     if not mine or (mine.Parent~=killers and mine.Parent~=survivors) or SC.tripKind or (SC.fling and SC.fling.active) then
         if aw.role then resetRole() end
@@ -3495,6 +3577,9 @@ function aw.draw(panel)
     local priorityList=make("ScrollingFrame",{Name="AutoWinKillFirstList",Size=UDim2.new(1,0,0,140),
         BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.fromOffset(0,0),Visible=aw.killListOpen==true},panel)
     make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},priorityList)
+    local resetLabel=make("TextLabel",{Size=UDim2.new(1,-95,0,36),BackgroundTransparency=1,Text="reset when jug",
+        TextColor3=ctx.white,Font=Enum.Font.Code,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},panel)
+    local resetToggle=button("OFF",panel);resetToggle.Name="AutoWinResetWhenJug";resetToggle.Size=UDim2.fromOffset(85,36)
     aw.update=function()
         if not toggle.Parent then return end
         toggle.Text=aw.enabled and "ON" or "OFF"
@@ -3514,7 +3599,13 @@ function aw.draw(panel)
         priorityNames.Position=UDim2.fromOffset(0,y+28)
         priorityList.Position=UDim2.fromOffset(0,y+72)
         priorityList.Visible=aw.killListOpen==true
-        panel.CanvasSize=UDim2.fromOffset(0,y+80+(aw.killListOpen and 146 or 0))
+        local resetY=y+(aw.killListOpen and 220 or 78)
+        resetLabel.Position=UDim2.fromOffset(0,resetY)
+        resetToggle.Position=UDim2.new(1,-88,0,resetY)
+        resetToggle.Text=aw.resetWhenJug and "ON" or "OFF"
+        resetToggle.BackgroundColor3=aw.resetWhenJug and ctx.white or ctx.black
+        resetToggle.TextColor3=aw.resetWhenJug and ctx.black or ctx.white
+        panel.CanvasSize=UDim2.fromOffset(0,resetY+44)
     end
     aw.refreshPlayers=function()
         if not list.Parent then return end
@@ -3554,6 +3645,11 @@ function aw.draw(panel)
     end)
     names.Activated:Connect(function()aw.listOpen=not aw.listOpen; aw.update()end)
     priorityNames.Activated:Connect(function()aw.killListOpen=not aw.killListOpen; aw.update()end)
+    resetToggle.Activated:Connect(function()
+        aw.resetWhenJug=not aw.resetWhenJug;aw.nextReset=0
+        if aw.enabled then SC.stepAutoWin(true) end
+        aw.update()
+    end)
     aw.refreshPlayers(); aw.update()
 end
 return aw
