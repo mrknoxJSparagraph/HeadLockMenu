@@ -927,6 +927,55 @@ addCategory("Cerberus",function(panel)
  refresh.Activated:Connect(loadServers)
  loadServers()
 end)
+local creditedNames={
+ "homermafia1","IcyFresh","troller","Hexevillius","AshAshCatsGhost","Acr1t1cal","HTsnaps","biggerhead",
+ "slipber","warshipsink14","Puffle9461","GamerxTheGamer","manofthelol","Roblox","Beloathed","SbPortela",
+ "AtAltitude","EgoMoose","Froast","no_l0op","Spynaz","Nicolas Gasparini (Myuu)","Phoqus","elaborater",
+ "Clamsded","cavo201033","Kolosaltit","SurvivearX","phixxle","Zarfa","Pepper101cool","Flaticon",
+ "Icons8","Axxniona","LillyOfTheValleyy","TheCloberMC","crazybloxgames_5","alex2444211","Pigmanrrr",
+ "HLEBUSHECPlay","4belix","ImTehEpicMike","childman202","1x1x1Nightmare1x1","xenofo","nikitosikgut",
+ "LuxFunny2345","Steven_Times","Name454e35","LiterallyWolfy","skirl9","KSDB233","Tosa0302","aib8714",
+ "Wievo12","crazymanbosalt","OndraTuma444CZ","lulustain123","TomasKubjat","Aarexx"
+}
+local creditedSet={}
+for _,name in ipairs(creditedNames)do creditedSet[name:lower()]=true end
+local roleTags={moderator=true,mod=true,admin=true,administrator=true,staff=true,developer=true,dev=true,
+ owner=true,translator=true,contributor=true,builder=true,tester=true,creator=true,mapper=true}
+SC.security={enabled=false}
+local function securityKick(target)
+ if not SC.security.enabled or SC.closing or target==player or not target or target.Parent~=Players then return end
+ player:Kick("Auto Leave: "..target.Name.." joined.")
+end
+local function checkSecurityPlayer(target)
+ if target and creditedSet[target.Name:lower()]then securityKick(target)end
+end
+connect(Players.PlayerAdded,checkSecurityPlayer)
+connect(game:GetService("TextChatService").MessageReceived,function(message)
+ if not SC.security.enabled or SC.closing or not message.TextSource then return end
+ local target=Players:GetPlayerByUserId(message.TextSource.UserId)
+ if not target or target==player then return end
+ local prefix=tostring(message.PrefixText or""):gsub("<[^>]*>","")
+ local tag=prefix:match("^%s*%[([^%]]+)%]")or prefix:match("^%s*%(([^%)]+)%)")
+ if tag and roleTags[tag:lower():gsub("[^%a]","")]then securityKick(target)end
+end)
+addCategory("Security",function(panel)
+ make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Security",TextColor3=WHITE,
+  TextSize=20,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ make("TextLabel",{Position=UDim2.fromOffset(0,36),Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,
+  Text="Auto Leave",TextColor3=WHITE,TextSize=16,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},panel)
+ local toggle=textButton("OFF",panel)toggle.Name="SecurityAutoLeave"toggle.Position=UDim2.fromOffset(0,68)
+ toggle.Size=UDim2.fromOffset(105,38)
+ make("TextLabel",{Position=UDim2.fromOffset(0,115),Size=UDim2.new(1,0,0,66),BackgroundTransparency=1,
+  Text="Detect when any moderator joins and automatically leaves",TextColor3=WHITE,TextSize=13,
+  TextWrapped=true,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},panel)
+ local function update()toggle.Text=SC.security.enabled and"ON"or"OFF"
+  toggle.BackgroundColor3=SC.security.enabled and WHITE or BLACK toggle.TextColor3=SC.security.enabled and BLACK or WHITE end
+ toggle.Activated:Connect(function()
+  SC.security.enabled=not SC.security.enabled update()
+  if SC.security.enabled then for _,target in ipairs(Players:GetPlayers())do checkSecurityPlayer(target)end end
+ end)
+ update()
+end)
 SC.safeWaypoint={"Anti-Death Safe Spot",109.30000305175781,335.49996948242188,62,-1.9155952436430165e-12}
 SC.defaultWaypoints={{"bunker",221.385,263.500,418.305,91.2},{"ammo room",184.516,314.103,436.724,2.6},{"rails elevator",231.946,374.500,23.714,173.2},{"jail",69.549,291.500,241.237,-92.7},
 {"sewer",174.798,271.700,141.763,-177.5},{"main",59.488,313.500,370.571,-87.8},{"boxes",174.920,328.500,182.915,92.8},{"teleporter",111.291,313.500,71.226,3.3},
